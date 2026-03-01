@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LABEL="com.ethanwoo.key-override"
+GUI_DOMAIN="gui/$(id -u)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ./key on         Install + start at login
+  ./key off        Stop + remove from login
+  ./key restart    Restart background service
+  ./key status     Show running state and pid
+  ./key logs       Tail error + output logs
+  ./key menu       Run menu bar app in foreground
+  ./key run        Run foreground (quiet remap mode)
+  ./key debug      Run foreground with verbose logs
+  ./key monitor    Run foreground monitor mode
+EOF
+}
+
+cmd="${1:-}"
+
+case "$cmd" in
+  on)
+    "$SCRIPT_DIR/scripts/install-launch-agent.sh"
+    ;;
+  off)
+    "$SCRIPT_DIR/scripts/uninstall-launch-agent.sh"
+    ;;
+  restart)
+    if launchctl kickstart -k "$GUI_DOMAIN/$LABEL" >/dev/null 2>&1; then
+      launchctl print "$GUI_DOMAIN/$LABEL" 2>/dev/null | grep -E "state =|pid =" || true
+    else
+      echo "Service is not loaded. Run './key on' first." >&2
+      exit 1
+    fi
+    ;;
+  status)
+    if ! launchctl print "$GUI_DOMAIN/$LABEL" 2>/dev/null | grep -E "state =|pid ="; then
+      echo "Service is not loaded."
+    fi
+    ;;
+  logs)
+    tail -f "$HOME/Library/Logs/$LABEL.log" "$HOME/Library/Logs/$LABEL.err.log"
+    ;;
+  menu)
+    swift run --package-path "$SCRIPT_DIR" key-override menu
+    ;;
+  run)
+    swift run --package-path "$SCRIPT_DIR" key-override remap-f2
+    ;;
+  debug)
+    swift run --package-path "$SCRIPT_DIR" key-override remap-f2 --verbose
+    ;;
+  monitor)
+    swift run --package-path "$SCRIPT_DIR" key-override monitor
+    ;;
+  ""|-h|--help|help)
+    usage
+    ;;
+  *)
+    echo "Unknown command: $cmd" >&2
+    usage
+    exit 1
+    ;;
+esac
